@@ -1,0 +1,197 @@
+// This is your Prisma schema file,
+// learn more about it in the docs: https://pris.ly/d/prisma-schema
+
+// Get a free hosted Postgres database in seconds: `npx create-db`
+
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+// ==================== LOCATION ====================
+model Location {
+  id        String   @id @default(cuid())
+  name      String   // "Showroom A - Tầng 1"
+  type      String   // showroom | lot | service
+  capacity  Int      @default(0)
+  address   String?
+  active    Boolean  @default(true)
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  vehicles Vehicle[]
+}
+
+// ==================== CUSTOMER ====================
+model Customer {
+  id        String   @id @default(cuid())
+  code      String   @unique // KH001, KH002...
+  name      String
+  phone     String   @unique
+  email     String?
+  cccd      String?  // CMND/CCCD
+  address   String?
+  dob       DateTime?
+  gender    String?  // Nam | Nữ
+  company   String?
+  source    String?  // Giới thiệu | Website | Facebook | Zalo | Showroom
+  status    String   @default("Hoạt động") // Hoạt động | Tiềm năng | Không hoạt động
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  orders Order[]
+}
+
+// ==================== VEHICLE ====================
+model Vehicle {
+  vin          String   @id // VIN = primary key
+  brand        String   // Hãng xe
+  model        String   // Dòng xe
+  version      String?  // Phiên bản
+  colorExterior String  // Màu ngoại thất
+  colorInterior String? // Màu nội thất
+  year         Int      // Năm sản xuất
+  engineNumber String?  // Số máy
+  fuel         String?  // Xăng | Dầu | Điện | Hybrid
+  km           Int      @default(0)
+  priceImport  BigInt?  // Giá nhập
+  priceList    BigInt?  // Giá niêm yết
+  importSource String?  // Nhà máy / Hãng | Đại lý khác | Nhập khẩu
+  importDate   DateTime?
+  status       String   @default("Có sẵn") // Có sẵn | Đã đặt | Đã bán | Bảo dưỡng
+  createdAt    DateTime @default(now())
+  updatedAt    DateTime @updatedAt
+
+  locationId String?
+  location   Location? @relation(fields: [locationId], references: [id])
+
+  order Order?
+}
+
+// ==================== EMPLOYEE ====================
+model Employee {
+  id         String   @id @default(cuid())
+  code       String   @unique // NV001, NV002...
+  name       String
+  phone      String?
+  email      String?
+  department String?  // Kinh doanh | Kế toán | Kỹ thuật | Hành chính
+  position   String?  // Chức vụ
+  joinDate   DateTime?
+  status     String   @default("Đang làm") // Đang làm | Nghỉ phép | Đã nghỉ
+  createdAt  DateTime @default(now())
+  updatedAt  DateTime @updatedAt
+
+  orders Order[]
+}
+
+// ==================== PROMOTION ====================
+model Promotion {
+  id          String   @id @default(cuid())
+  code        String   @unique // KM001, KM002...
+  name        String
+  type        String   // percent | fixed | matching | gift
+  value       String   // "5%" or "50.000.000 đ"
+  description String?
+  vehicles    String?  // Applicable vehicles text
+  startDate   DateTime?
+  endDate     DateTime?
+  active      Boolean  @default(true)
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  orders OrderPromotion[]
+}
+
+// ==================== ORDER ====================
+model Order {
+  id              String   @id @default(cuid())
+  code            String   @unique // DH001, DH002...
+  contractNumber  String?  // Số hợp đồng
+  contractDate    DateTime? // Ngày ký HĐ
+  licensePlate    String?  // Biển số xe
+  contractPrice   BigInt?  // Giá hợp đồng
+  deposit         BigInt?  // Đặt cọc (đợt 1)
+  phase2Amount    BigInt?  // Số tiền đợt 2
+  paymentMethod   String   @default("Trả thẳng") // Trả thẳng | Vay ngân hàng
+  disbursement    BigInt?  // Số tiền giải ngân (nếu vay)
+  note            String?
+  status          String   @default("Mở") // Mở | Đã ghép | Hóa đơn | Chờ giải ngân | Đã giao
+  createdAt       DateTime @default(now())
+  updatedAt       DateTime @updatedAt
+
+  customerId String
+  customer   Customer @relation(fields: [customerId], references: [id])
+
+  vehicleVin String?  @unique
+  vehicle    Vehicle? @relation(fields: [vehicleVin], references: [vin])
+
+  employeeId String?
+  employee   Employee? @relation(fields: [employeeId], references: [id])
+
+  payments    Payment[]
+  promotions  OrderPromotion[]
+  attachments Attachment[]
+}
+
+// ==================== ORDER <-> PROMOTION (Many-to-Many) ====================
+model OrderPromotion {
+  id          String @id @default(cuid())
+  orderId     String
+  promotionId String
+
+  order     Order     @relation(fields: [orderId], references: [id], onDelete: Cascade)
+  promotion Promotion @relation(fields: [promotionId], references: [id], onDelete: Cascade)
+
+  @@unique([orderId, promotionId])
+}
+
+// ==================== PAYMENT ====================
+model Payment {
+  id          String   @id @default(cuid())
+  amount      BigInt   // Số tiền
+  method      String?  // Chuyển khoản | Tiền mặt
+  description String?  // Đặt cọc | Thanh toán đợt 2 | ...
+  paidAt      DateTime @default(now())
+  createdAt   DateTime @default(now())
+
+  orderId String
+  order   Order @relation(fields: [orderId], references: [id], onDelete: Cascade)
+}
+
+// ==================== ATTACHMENT ====================
+model Attachment {
+  id        String   @id @default(cuid())
+  fileName  String
+  fileUrl   String
+  fileSize  String?
+  fileType  String?  // pdf | image | doc
+  createdAt DateTime @default(now())
+
+  orderId String
+  order   Order @relation(fields: [orderId], references: [id], onDelete: Cascade)
+}
+
+// ==================== TEMPLATE ====================
+model Template {
+  id           String   @id @default(cuid())
+  name         String   // "Hợp đồng mua bán xe"
+  type         String   // contract | disbursement | handover
+  fileName     String
+  fileUrl      String
+  fileSize     String?
+  placeholders String[] // List of placeholders
+  createdAt    DateTime @default(now())
+  updatedAt    DateTime @updatedAt
+}
+
+// ==================== VEHICLE SOURCE ====================
+model VehicleSource {
+  id        String   @id @default(cuid())
+  name      String   @unique
+  createdAt DateTime @default(now())
+}
